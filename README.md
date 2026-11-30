@@ -95,9 +95,9 @@ docker compose up --build -d
 ```
 
 ### 3. 访问系统
-- **前端工业智能大屏**：[http://localhost:3000](http://localhost:3000)
-- **后端 Swagger API 交互文档**：[http://localhost:8000/docs](http://localhost:8000/docs)
-- **系统健康检查端点**：[http://localhost:8000/health](http://localhost:8000/health)
+- **前端工业智能大屏**：[http://localhost:3001](http://localhost:3001)
+- **后端 Swagger API 交互文档**：[http://localhost:8001/docs](http://localhost:8001/docs)
+- **系统健康检查端点**：[http://localhost:8001/health](http://localhost:8001/health)
 
 ---
 

@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
 
@@ -22,12 +22,16 @@ engine = create_engine(
     future=True
 )
 
-# 为 SQLite 开启外键约束支持
+# ⚠️ 修复：为 SQLite 开启 WAL 模式，解决多协程并发写 "database is locked" 问题
+# WAL 模式下读操作不阻塞写操作，显著提升高并发场景下的可靠性
 if "sqlite" in db_url:
     @event.listens_for(engine, "connect")
-    def set_sqlite_pragma(dbapi_connection, connection_record):
+    def set_sqlite_pragmas(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA journal_mode=WAL")   # 开启 WAL 模式
+        cursor.execute("PRAGMA synchronous=NORMAL") # WAL 下 NORMAL 足够安全且更快
+        cursor.execute("PRAGMA busy_timeout=5000")  # 锁等待 5s 后再报错，而非立即失败
         cursor.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, future=True)

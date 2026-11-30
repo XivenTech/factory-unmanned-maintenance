@@ -1,4 +1,7 @@
 from typing import List, Optional, Dict, Any
+import hashlib
+import hmac
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,6 +13,29 @@ from app.services.call.service import call_service
 from app.core.config import settings
 
 router = APIRouter(prefix="/api/calls", tags=["语音呼叫中心"])
+logger = logging.getLogger(__name__)
+
+
+def _verify_aliyun_signature(request_body: bytes, signature_header: str) -> bool:
+    """
+    ⚠️ 修复：校验阿里云语音回执签名，防止任意伪造接听状态。
+    阿里云使用 AccessKeySecret 对请求体做 HMAC-SHA256 签名，
+    并通过 X-Aliyun-Signature 请求头传递。
+    若未配置 AK Secret（演示/mock 模式），则跳过签名校验。
+    """
+    secret = settings.ALIBABA_CLOUD_ACCESS_KEY_SECRET
+    if not secret:
+        # 演示模式下无凭证，跳过签名校验
+        return True
+    if not signature_header:
+        logger.warning("【回调安全】收到无签名的阿里云回执请求，已拒绝")
+        return False
+    expected = hmac.new(
+        secret.encode("utf-8"),
+        request_body,
+        hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature_header.lower())
 
 
 @router.get("/config", summary="获取当前外呼通道与配置状态")
@@ -79,10 +105,19 @@ async def aliyun_call_callback(
 ):
     """
     接收阿里云语音服务 (Dyvmsapi) 呼叫状态异步回执：
-    包含 call_id, status_code, duration 等，自动更新 CallRecord 并流转通知/报警/工单状态机
+    包含 call_id, status_code, duration 等，自动更新 CallRecord 并流转通知/报警/工单状态机。
+    ⚠️ 修复：先校验阿里云回执签名，拒绝未授权的伪造请求。
     """
+    raw_body = await request.body()
+
+    # 签名校验（生产必须开启；演示模式下 AK Secret 为空时自动放行）
+    sig_header = request.headers.get("X-Aliyun-Signature", "")
+    if not _verify_aliyun_signature(raw_body, sig_header):
+        raise HTTPException(status_code=403, detail="阿里云回执签名校验失败，请求被拒绝")
+
     try:
-        body = await request.json()
+        import json
+        body = json.loads(raw_body)
     except Exception:
         # 兼容 form-data 或 query 参数
         form_data = await request.form()

@@ -90,6 +90,11 @@ async def lifespan(app: FastAPI):
 
     # 启动后台设备数据流引擎
     data_generator_task.start()
+
+    # ⚠️ 修复：进程重启后恢复残留 CALLING 记录的 watchdog，避免"僵尸告警"
+    from app.services.notification.scheduler import notification_scheduler
+    await notification_scheduler.recover_stale_calls()
+
     logger.info("【系统启动】AI无人值守工厂智能告警与自动处置平台初始化就绪")
 
     yield
@@ -105,10 +110,11 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# 允许跨域
+# ⚠️ 修复：CORS 不能同时使用 allow_origins=["*"] 和 allow_credentials=True
+# 改为白名单模式；生产环境请在 .env 中设置 CORS_ORIGINS=https://your-domain.com
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from typing import Dict, Any, Optional
@@ -88,7 +89,11 @@ class AliyunCallProvider(BaseCallProvider):
             logger.info(f"【阿里云语音外呼】准备向真实手机号 [{phone}] 发起外呼，模板: [{target_template}]，参数: {tts_param_str}")
 
             # 调用阿里云官方 API
-            response = self.client.single_call_by_tts_with_options(req, runtime)
+            # ⚠️ 修复：使用 asyncio.to_thread 将同步阻塞 SDK 调用移到线程池
+            # 避免卡死 FastAPI 事件循环（数据流水线/WebSocket 广播不再阻塞）
+            response = await asyncio.to_thread(
+                self.client.single_call_by_tts_with_options, req, runtime
+            )
             resp_body = response.body
 
             if resp_body.code == "OK":
@@ -124,13 +129,13 @@ class AliyunCallProvider(BaseCallProvider):
             )
 
     async def query_call_status(self, call_id: str) -> Dict[str, Any]:
-        """查询呼叫详情"""
+        """查询呼叫详情（非阻塞版本）"""
         if not self.client or not call_id:
             return {"status": "UNKNOWN", "call_id": call_id}
         try:
-            # dyvmsapi query call detail
+            # ⚠️ 修复：query_call_detail 同样是同步阻塞调用，移入线程池
             req = dyvms_models.QueryCallDetailByCallIdRequest(call_id=call_id, prod_id=11000000300004)
-            resp = self.client.query_call_detail_by_call_id(req)
+            resp = await asyncio.to_thread(self.client.query_call_detail_by_call_id, req)
             return {"Code": resp.body.code, "Data": resp.body.data}
         except Exception as e:
             logger.warning(f"查询阿里云呼叫状态失败: {e}")

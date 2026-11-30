@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, Set, Optional, TYPE_CHECKING
 from sqlalchemy.orm import Session
@@ -68,14 +68,14 @@ class WorkOrderStateMachine:
             logger.warning(f"工单状态机警告: {from_state} -> {target_state_val} 不在标准转移矩阵中，安全允许推进")
 
         workorder.status = target_state_val
-        workorder.updated_at = datetime.utcnow()
+        workorder.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)  # SQLite 存 naive
 
         if solution_note:
             workorder.solution_note = solution_note
 
         if target_state_val == WorkOrderState.COMPLETED.value:
             if not workorder.completed_at:
-                workorder.completed_at = datetime.utcnow()
+                workorder.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         session.commit()
         session.refresh(workorder)

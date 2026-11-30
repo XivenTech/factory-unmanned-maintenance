@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, Set, Optional, TYPE_CHECKING
 from sqlalchemy.orm import Session
@@ -96,11 +96,11 @@ class AlarmStateMachine:
 
         # 1. 更新状态
         alarm.status = target_state_val
-        alarm.updated_at = datetime.utcnow()
+        alarm.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)  # SQLite 存 naive
 
         if target_state_val in (AlarmState.RESOLVED.value, AlarmState.CLOSED.value):
             if not alarm.resolved_at:
-                alarm.resolved_at = datetime.utcnow()
+                alarm.resolved_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         # 2. 写入审计事件
         event = AlarmEvent(

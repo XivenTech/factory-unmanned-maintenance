@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, Set, TYPE_CHECKING
 from sqlalchemy.orm import Session
@@ -78,7 +78,7 @@ class NotificationStateMachine:
             logger.warning(f"通知状态机非法流转警告: {from_state} -> {target_state_val}，强制安全收敛")
 
         call_record.status = target_state_val
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)  # SQLite 存 naive
 
         if target_state_val == NotificationState.ANSWERED.value:
             if not call_record.answered_at:
